@@ -1,48 +1,26 @@
 # DECOMPOSITION — the task in named parts, before any code
-<!-- STUDENT: replace -->
-
-Replace this whole template with your own text. Delete the line above (the `STUDENT: replace`
-marker) once you have, and delete these instructions and the guiding questions too. Keep the
-numbered headings. Which dimension each section is graded against is in the README.
-
-**Commit this file to your fork before you touch the notebook.** The commit order is part of the
-evidence: this document is meant to be written *before* any code, from the task as the README states it.
-(The GitHub web editor is enough: open this file in your fork, edit, commit.)
-
-**The task you are decomposing:** *Given the shop, obtain an ordering policy by each of three routes
-(order-up-to sweep, value iteration, Q-learning), score all three by one rule, see what changes when one
-condition of the shop changes, and recommend one route in writing.*
-
-The guiding questions are prompts, not a form. Write in your own words; a table is fine where it is clearer.
 
 ## 1. The subproblems
-
 (Dimension: Subproblem Identification and Boundaries.)
-
-- Break the task into named subproblems. For each: what does it do, in one or two sentences?
-- Do any two overlap? Is anything the task needs not covered by any of them? How would a reader
-  check that your set is complete, and that no part appears twice?
-- Is there a smaller set that still covers everything? If you kept two subproblems apart, why?
+1. **Shop model (simulator + exact table).** Defines states (stock 0..10), actions (order size that fits capacity), demand, rewards and transition table P. It does not choose any policy.
+2. **Scoring.** `score_policy` computes the exact expected discounted return from stock 5 (γ = 0.95, endless shop). It does not learn; it only evaluates a given policy.
+3. **Order-up-to sweep.** Tries every level S, scores each one, keeps the best. Needs only a simulator/scorer.
+4. **Value iteration.** Needs P and R. Repeats the Bellman backup until V stops moving, then extracts the greedy policy. My part: the backup.
+5. **Q-learning.** Needs only sampled days (s, a, r, s'). Two parts of mine: the choice (ε-greedy) and the update.
+6. **Comparison and reporting.** Runs all routes on the same shop, γ, scoring rule and ten seeds; reports regret, env steps, backups, sec/run, sd/min/max.
 
 ## 2. Inputs, outputs and data flow
-
 (Dimension: Specification of Inputs, Outputs and Data Flow.)
-
-- For each subproblem: what goes in and what comes out, with names and types (and shapes, where
-  there are arrays)?
-- How does data flow between the subproblems? Say which output feeds which input, in an order
-  someone could follow. A small diagram or numbered list is fine.
-- Could someone implement one subproblem from your description alone, without seeing the others? What
-  does each one do when its input is wrong or its result is not usable (for example, when it does not
-  converge, or when a route returns a policy that is not allowed)?
+- Backup: in `p_next (A,S,S)`, `reward (S,A)`, `mask (S,A)`, `v (S,)`, `gamma` → out `q (S,A)`.
+- Value iteration driver: calls the backup, takes the max over legal orders, repeats until V stops changing → out V, policy, backups count.
+- ε-greedy: in `q` row, `mask`, ε, rng → out one legal action.
+- Q-update: in one transition (s, a, r, s'), α, γ, mask → in-place change of one Q entry.
+- Q-learning driver: action → shop → (r, s') → update → next day. Policy = argmax of Q.
+- Every policy → `score_policy` → regret = optimum (value iteration) − score → tables → `results.json`.
 
 ## 3. Constraints, assumptions and the reason for the split
-
 (Dimension: Constraints, Assumptions and Justification of the Split.)
 
-- Which constraints bear on which subproblem (what it may use, what it may not, what it must hold the
-  same as the others)?
-- Which assumptions are you making, and for which subproblem does each matter?
-- Why this split and not another? Name **one specific alternative split you considered and rejected**,
-  and say why you rejected it.
-- Which single assumption would hurt your approach most if it were wrong?
+- Constraints: numpy only; synthetic shop; same scoring rule and seeds for all routes; Q-values of orders that do not fit are -inf and must never be chosen.
+- Assumptions: the shop is endless, so the 100-day cut-off is truncation (the last update still looks ahead); demand is stationary; value iteration is given the true P and R.
+- Why this split: each route needs different information (simulator / model / experience), so they are separate modules. Sharing the model, scoring and seeds makes differences between routes attributable to the route alone. Choice and update are separated in Q-learning because exploration and learning can fail independently.
